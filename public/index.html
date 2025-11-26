@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Undercover Ultimate</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #1a1b2e; color: white; }
+        .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.1); }
+        
+        .btn-round { 
+            width: 36px; height: 36px; border-radius: 50%; 
+            display: flex; align-items: center; justify-content: center;
+            font-weight: bold; font-size: 1.25rem;
+            transition: all 0.2s; user-select: none; padding-bottom: 3px;
+        }
+        .btn-round:active { transform: scale(0.9); } 
+        .btn-round:hover { opacity: 0.8; }
+        
+        input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 24px; width: 24px; border-radius: 50%; background: #3b82f6; cursor: pointer; margin-top: -10px; box-shadow: 0 0 10px rgba(59, 130, 246, 0.5); }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: rgba(255,255,255,0.3); border-radius: 2px; }
+        
+        .card-flip { transition: transform 0.6s; transform-style: preserve-3d; }
+        .card-flip.flipped { transform: rotateY(180deg); }
+        .card-front, .card-back { backface-visibility: hidden; position: absolute; inset: 0; }
+        .card-back { transform: rotateY(180deg); }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        
+        @media (min-width: 768px) {
+            .desktop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col items-center justify-center relative bg-[url('https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?q=80&w=2072&auto=format&fit=crop')] bg-cover bg-center">
+    
+    <div class="absolute inset-0 bg-[#0f1021]/90 backdrop-blur-md"></div>
+
+    <main class="relative z-10 w-full h-full md:h-auto md:max-h-[90vh] md:aspect-video max-w-md md:max-w-5xl flex flex-col p-4 md:p-8 overflow-y-auto hide-scrollbar md:rounded-3xl md:border md:border-white/10 md:shadow-2xl md:bg-black/20">
+
+        <div id="screen-menu" class="flex-1 flex flex-col justify-center items-center text-center space-y-8 animate-fade-in">
+            <h1 class="text-6xl md:text-8xl font-black bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent drop-shadow-2xl">UNDERCOVER</h1>
+            <div class="flex flex-col md:flex-row gap-4 w-full max-w-md">
+                <button onclick="setupOffline()" class="flex-1 py-5 rounded-2xl font-bold text-xl bg-white text-black hover:bg-gray-100 transition shadow-lg transform hover:scale-105">
+                    🛋️ Offline
+                </button>
+                <button onclick="showJoinOnline()" class="flex-1 py-5 rounded-2xl font-bold text-xl glass hover:bg-white/10 transition transform hover:scale-105">
+                    🌐 Online
+                </button>
+            </div>
+        </div>
+
+        <div id="screen-setup" class="hidden flex-col h-full pt-4 md:pt-0 justify-center">
+            <div class="desktop-grid h-full">
+                <div class="flex flex-col justify-center">
+                    <div class="text-center mb-8">
+                        <h2 class="text-3xl font-bold mb-2">Pemain: <span id="disp-total">6</span></h2>
+                        <input type="range" id="slider-total" min="3" max="20" value="6" oninput="changeTotal(this.value)">
+                    </div>
+                    <div class="bg-[#e5e7eb] rounded-[2rem] p-6 text-black shadow-2xl mb-6">
+                        <div class="flex justify-center mb-6"><div class="bg-blue-500 text-white font-bold px-6 py-2 rounded-full shadow-md text-sm"><span id="disp-civ">3</span> Civilian</div></div>
+                        
+                        <div class="flex items-center justify-between mb-4 gap-3">
+                            <button onclick="changeRole('und', -1)" class="btn-round bg-gray-300 text-black shadow-sm">-</button>
+                            <div class="bg-black text-white h-12 rounded-full flex-1 flex items-center justify-center font-bold shadow-lg"><span id="disp-und" class="mr-1">2</span> Undercover</div>
+                            <button id="btn-plus-und" onclick="changeRole('und', 1)" class="btn-round bg-gray-300 text-black shadow-sm">+</button>
+                        </div>
+                        
+                        <div class="flex items-center justify-between gap-3">
+                            <button onclick="changeRole('wht', -1)" class="btn-round bg-gray-300 text-black shadow-sm">-</button>
+                            <div class="bg-white text-gray-900 h-12 rounded-full flex-1 flex items-center justify-center font-bold border border-gray-300 shadow-sm"><span id="disp-wht" class="mr-1">1</span> Mr. White</div>
+                            <button id="btn-plus-wht" onclick="changeRole('wht', 1)" class="btn-round bg-gray-300 text-black shadow-sm">+</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-col h-full max-h-[50vh] md:max-h-full">
+                    <div class="flex-1 overflow-y-auto bg-black/20 rounded-xl p-4 hide-scrollbar mb-4">
+                        <div id="name-inputs" class="space-y-2"></div>
+                    </div>
+                    <button onclick="startOfflineGame()" class="w-full py-4 bg-[#00d664] hover:bg-[#00b553] text-white rounded-full font-bold text-xl shadow-[0_4px_15px_rgba(0,214,100,0.4)]">MULAI</button>
+                    <button onclick="goHome()" class="mt-4 text-gray-400 text-sm text-center w-full">Kembali</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="screen-online-login" class="hidden flex-col h-full justify-center items-center">
+            <h2 class="text-3xl font-bold mb-6">Join Room</h2>
+            <input type="text" id="inp-username" placeholder="Nickname" class="w-full max-w-sm bg-white/10 border border-white/20 p-4 rounded-xl mb-3 text-center focus:outline-none focus:border-blue-500">
+            <input type="text" id="inp-room" placeholder="Room Code (e.g. 1234)" class="w-full max-w-sm bg-white/10 border border-white/20 p-4 rounded-xl mb-6 text-center focus:outline-none focus:border-blue-500">
+            <button onclick="joinOnline()" class="w-full max-w-sm py-4 bg-blue-600 rounded-xl font-bold text-xl">Masuk</button>
+            <button onclick="goHome()" class="mt-4 text-gray-400">Batal</button>
+        </div>
+
+        <div id="screen-online-lobby" class="hidden flex-col h-full pt-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">Lobby: <span id="lobby-code" class="text-blue-400">...</span></h2>
+                <div class="text-xs text-gray-400">Waiting for Host...</div>
+            </div>
+            <div class="desktop-grid h-full">
+                <div id="host-controls" class="hidden flex-col justify-center opacity-50 pointer-events-none">
+                     <div class="text-center mb-4">
+                        <p class="text-sm text-gray-400 mb-2">Host Settings</p>
+                        <input type="range" id="slider-online" min="3" max="20" value="6" onchange="emitSettings()">
+                     </div>
+                     <div class="bg-white text-black rounded-xl p-4 text-center">
+                         <div class="font-bold text-2xl mb-1"><span id="onl-total">6</span> Players</div>
+                         <div class="text-sm text-gray-500"><span id="onl-civ">3</span> Civ • <span id="onl-und">2</span> Und • <span id="onl-wht">1</span> Wht</div>
+                     </div>
+                </div>
+                <div class="flex flex-col h-full">
+                    <div id="lobby-list" class="flex-1 overflow-y-auto bg-black/20 rounded-xl p-4 space-y-2 mb-4"></div>
+                    <button id="btn-start-online" onclick="emitStartGame()" class="hidden w-full py-4 bg-[#00d664] rounded-xl font-bold text-xl">START GAME</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="screen-pass" class="hidden flex-col h-full justify-center items-center text-center">
+            <div class="text-6xl mb-6 animate-bounce">🤫</div>
+            <h2 class="text-2xl font-bold text-gray-400 mb-2" id="pass-label">Giliran</h2>
+            <h1 id="pass-name" class="text-4xl font-bold text-white mb-8">NAMA</h1>
+            <button id="btn-reveal" onclick="revealCard()" class="w-full max-w-xs py-4 border-2 border-[#00d664] text-[#00d664] rounded-2xl font-bold text-lg hover:bg-[#00d664] hover:text-white transition">LIHAT KARTU</button>
+        </div>
+
+        <div id="screen-reveal" class="hidden flex-col h-full justify-center items-center">
+            <div class="relative w-72 h-96 cursor-pointer group perspective-1000 mb-8" onclick="flipCard(this)">
+                <div id="card-inner" class="card-flip relative w-full h-full duration-500 transform-style-3d">
+                    <div class="card-front bg-gradient-to-br from-[#2a2d4a] to-[#1a1b2e] rounded-3xl shadow-2xl flex flex-col items-center justify-center border border-white/10">
+                        <span class="text-7xl mb-4">🕵️</span>
+                        <p class="text-sm font-bold uppercase tracking-widest text-gray-500">Tap to Flip</p>
+                    </div>
+                    <div class="card-back bg-[#1f2036] rounded-3xl shadow-2xl flex flex-col items-center justify-center border-2 border-[#00d664] p-6 text-center">
+                        <p id="rev-top-label" class="text-xs font-bold uppercase tracking-widest mb-6 text-gray-400">KATA KAMU</p>
+                        <h2 id="rev-word" class="text-4xl font-black text-white mb-4">WORD</h2>
+                        <p id="rev-desc" class="text-xs text-gray-400">Ingat kata ini.</p>
+                    </div>
+                </div>
+            </div>
+            <button onclick="finishReveal()" class="w-full max-w-xs py-4 bg-gray-700 hover:bg-gray-600 rounded-full font-bold text-white">Oke, Mengerti</button>
+        </div>
+
+        <div id="screen-game" class="hidden flex-col h-full pt-4">
+            <h2 class="text-2xl font-bold text-center mb-1">Fase Diskusi</h2>
+            <div id="game-list" class="space-y-3 flex-1 overflow-y-auto hide-scrollbar pb-4 md:grid md:grid-cols-2 md:gap-4 md:content-start"></div>
+        </div>
+
+        <div id="screen-guess" class="hidden flex-col h-full justify-center items-center text-center">
+            <div class="text-6xl mb-4">😱</div>
+            <h2 class="text-3xl font-bold text-white mb-2">KAMU TERTANGKAP!</h2>
+            <input type="text" id="guess-input" placeholder="Tebak kata..." class="w-full max-w-sm bg-white/10 border border-white/20 rounded-xl p-4 text-center text-xl mb-4">
+            <button onclick="submitGuess()" class="w-full max-w-sm py-4 bg-blue-600 rounded-xl font-bold text-white">TEBAK</button>
+        </div>
+
+        <div id="screen-result" class="hidden flex-col h-full overflow-y-auto hide-scrollbar pt-4">
+            <div class="text-center mb-6">
+                <h1 id="res-winner" class="text-4xl font-black text-green-400 mb-4">WINNER</h1>
+                <div class="flex justify-center gap-4 text-sm">
+                    <div class="bg-white/10 px-4 py-2 rounded">Civilian: <b id="res-word-civ">...</b></div>
+                    <div class="bg-white/10 px-4 py-2 rounded">Impostor: <b id="res-word-und">...</b></div>
+                </div>
+            </div>
+            <div class="glass rounded-2xl p-4 mb-4">
+                <h3 class="font-bold text-center mb-4 border-b border-white/10 pb-2">LEADERBOARD</h3>
+                <div id="leaderboard-list" class="space-y-2"></div>
+            </div>
+            <button onclick="resetAction()" class="w-full py-4 bg-white text-black rounded-xl font-bold mb-2">Main Lagi</button>
+        </div>
+
+    </main>
+
+    <script>
+        const words = [["Nasi Goreng", "Mie Goreng"], ["Kucing", "Anjing"], ["Youtube", "TikTok"], ["Gunung", "Pantai"]];
+        let mode = 'offline'; let socket; let myId = null; let currentRoom = '';
+        let players = []; let totalP = 6, countUnd = 2, countWht = 1, countCiv = 3;
+        let civWord = "", undWord = ""; let turnIdx = 0; let persistentScores = {};
+
+        function switchScreen(id) {
+            document.querySelectorAll('main > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+            document.getElementById(id).classList.add('flex');
+        }
+        function goHome() { if(socket) socket.disconnect(); switchScreen('screen-menu'); }
+
+        // ======================= LOGIC UPDATE =======================
+        function calculateMaxBad(total) {
+            // Boleh 50% Impostor (Total/2)
+            return Math.floor(total / 2);
+        }
+
+        function setupOffline() { mode = 'offline'; switchScreen('screen-setup'); updateOfflineCounts(); }
+        
+        function changeTotal(val) {
+            totalP = parseInt(val);
+            const maxBad = calculateMaxBad(totalP);
+            
+            // Logic Auto-Adjust agar Bad Guys tidak > 50% Total
+            // Dan memastikan rule khusus 6+ player
+            let bad = countUnd + countWht;
+            while(bad > maxBad) { 
+                if(countWht>0) countWht--; else if(countUnd>1) countUnd--; else break; 
+                bad = countUnd + countWht; 
+            }
+            // Double check specific balance for 6+
+            if(totalP >= 6) {
+                const civ = totalP - bad;
+                while(countUnd >= civ && countUnd > 1) countUnd--;
+                while(countWht >= civ && countWht > 0) countWht--;
+            }
+            updateOfflineCounts();
+        }
+
+        function changeRole(type, d) {
+            let u = countUnd, w = countWht;
+            if(type==='und') u+=d; if(type==='wht') w+=d;
+            
+            // Validasi Dasar (Min)
+            if(u<0 || w<0 || (u<1 && type==='und')) return;
+            
+            // Validasi Max Total (50% Rule)
+            if(d>0 && (u+w) > calculateMaxBad(totalP)) return;
+
+            // Validasi Khusus 6+ Player (Anti Monopoli Role Jahat)
+            if(totalP >= 6) {
+                const futureCiv = totalP - (u + w);
+                // Jika satu role jahat jumlahnya menyamai/melebihi civilian sendirian -> Block
+                if(u >= futureCiv && type==='und') return;
+                if(w >= futureCiv && type==='wht') return;
+            }
+
+            countUnd=u; countWht=w; updateOfflineCounts();
+        }
+
+        function updateOfflineCounts() {
+            countCiv = totalP - countUnd - countWht;
+            document.getElementById('disp-total').innerText = totalP;
+            document.getElementById('slider-total').value = totalP;
+            document.getElementById('disp-civ').innerText = countCiv;
+            document.getElementById('disp-und').innerText = countUnd;
+            document.getElementById('disp-wht').innerText = countWht;
+            
+            // Render Buttons logic
+            const maxBad = calculateMaxBad(totalP);
+            const curBad = countUnd + countWht;
+            
+            // Logic Disable Button +
+            let disableUnd = false; 
+            let disableWht = false;
+
+            // 1. Total limit
+            if (curBad >= maxBad) { disableUnd = true; disableWht = true; }
+            
+            // 2. Specific 6+ limit (Anti 3 vs 3 same role)
+            if (totalP >= 6) {
+                const nextCiv = totalP - (curBad + 1);
+                if ((countUnd + 1) >= nextCiv) disableUnd = true;
+                if ((countWht + 1) >= nextCiv) disableWht = true;
+            }
+
+            setBtn('btn-plus-und', disableUnd);
+            setBtn('btn-plus-wht', disableWht);
+            
+            renderNameInputs();
+        }
+
+        function setBtn(id, disabled) {
+            const el = document.getElementById(id);
+            if(disabled) { el.classList.add('opacity-20'); el.disabled=true; }
+            else { el.classList.remove('opacity-20'); el.disabled=false; }
+        }
+
+        function renderNameInputs() {
+            const c = document.getElementById('name-inputs');
+            const inputs = document.querySelectorAll('.name-inp');
+            let saved = Array.from(inputs).map(i=>i.value);
+            let h = '';
+            for(let i=0; i<totalP; i++) {
+                let v = saved[i] || `Player ${i+1}`;
+                h += `<div class="flex items-center gap-2 mb-1"><span class="text-xs text-gray-400 w-4">${i+1}.</span><input type="text" class="name-inp w-full bg-white/10 border border-white/10 rounded px-2 py-2 text-sm text-white" value="${v}"></div>`;
+            }
+            c.innerHTML = h;
+        }
+
+        function startOfflineGame() {
+            const inputs = document.querySelectorAll('.name-inp');
+            const names = Array.from(inputs).map(i => i.value);
+            const pair = words[Math.floor(Math.random()*words.length)];
+            const flip = Math.random() < 0.5;
+            civWord = flip?pair[0]:pair[1]; undWord = flip?pair[1]:pair[0];
+            
+            let roles=[]; for(let i=0;i<countUnd;i++) roles.push('undercover'); for(let i=0;i<countWht;i++) roles.push('mr_white');
+            while(roles.length<totalP) roles.push('civilian'); roles.sort(()=>Math.random()-0.5);
+            
+            players = names.map((n,i)=>({ name:n, role:roles[i], word: roles[i]==='civilian'?civWord:(roles[i]==='undercover'?undWord:null), isDead:false, score:persistentScores[n]||0, id:i }));
+            turnIdx = 0;
+            updatePassScreen();
+            switchScreen('screen-pass');
+        }
+
+        // ======================= ONLINE LOGIC =======================
+        function showJoinOnline() { mode='online'; switchScreen('screen-online-login'); }
+        function joinOnline() {
+            const username = document.getElementById('inp-username').value || 'Guest';
+            currentRoom = document.getElementById('inp-room').value || '1234';
+            socket = io();
+            socket.emit('joinRoom', { roomCode: currentRoom, username });
+            
+            socket.on('updateLobby', (data) => {
+                players = data.players; myId = socket.id;
+                document.getElementById('lobby-code').innerText = currentRoom;
+                const list = document.getElementById('lobby-list');
+                list.innerHTML = players.map(p => `<div class="p-2 bg-white/10 rounded flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-green-500"></div>${p.username} ${p.id===myId?'(You)':''}</div>`).join('');
+                
+                const isHost = data.hostId === myId;
+                const controls = document.getElementById('host-controls');
+                const btnStart = document.getElementById('btn-start-online');
+                if(isHost) { controls.classList.remove('opacity-50', 'pointer-events-none', 'hidden'); controls.classList.add('flex'); btnStart.classList.remove('hidden'); } 
+                else { controls.classList.add('opacity-50', 'pointer-events-none'); controls.classList.remove('hidden'); btnStart.classList.add('hidden'); }
+                
+                updateOnlineStats(data.settings); document.getElementById('slider-online').value = data.settings.total;
+                switchScreen('screen-online-lobby');
+            });
+            socket.on('syncSettings', (settings) => { updateOnlineStats(settings); document.getElementById('slider-online').value = settings.total; });
+            socket.on('gameStarted', (data) => {
+                players = data.players;
+                const me = players.find(p => p.id === myId);
+                document.getElementById('pass-label').innerText = "Game Dimulai!";
+                document.getElementById('pass-name').innerText = "Lihat Peranmu";
+                document.getElementById('btn-reveal').onclick = () => { renderRevealCard(me); switchScreen('screen-reveal'); };
+                switchScreen('screen-pass');
+            });
+            socket.on('updateGameList', (srvPlayers) => { players = srvPlayers; renderGameList(); });
+            socket.on('mrWhiteCaught', ({ targetId }) => {
+                if (myId === targetId) { document.getElementById('guess-input').value = ""; switchScreen('screen-guess'); } 
+                else { alert("Mr. White tertangkap! Dia sedang mencoba menebak..."); }
+            });
+            socket.on('wrongGuess', ({ correctWord }) => { alert(`Tebakan Salah! Kata Civilian adalah: ${correctWord}`); });
+            socket.on('gameEnded', (data) => {
+                civWord = data.civWord; undWord = data.undWord;
+                document.getElementById('res-winner').innerText = data.winner + " WIN!";
+                document.getElementById('res-word-civ').innerText = civWord; document.getElementById('res-word-und').innerText = undWord;
+                players = data.players; renderLeaderboard(); switchScreen('screen-result');
+            });
+            socket.on('backToLobby', (srvPlayers) => { players = srvPlayers; switchScreen('screen-online-lobby'); });
+        }
+
+        function emitSettings() {
+            const val = parseInt(document.getElementById('slider-online').value);
+            const maxBad = calculateMaxBad(val);
+            // Auto config online (simplified: max bad = und, wht=0 for demo)
+            // You can expand this logic if you want full host control online
+            let u = maxBad; let w = 0;
+            const settings = { total: val, und: u, wht: w };
+            socket.emit('updateSettings', { roomCode: currentRoom, settings });
+        }
+        function emitStartGame() { socket.emit('startGame', { roomCode: currentRoom }); }
+        function updateOnlineStats(s) {
+            document.getElementById('onl-total').innerText = s.total; document.getElementById('onl-und').innerText = s.und; document.getElementById('onl-wht').innerText = s.wht; document.getElementById('onl-civ').innerText = s.total - s.und - s.wht;
+        }
+
+        // ======================= SHARED UI =======================
+        function updatePassScreen() { 
+            document.getElementById('pass-label').innerText = "Giliran"; document.getElementById('pass-name').innerText = players[turnIdx].name; 
+            document.getElementById('btn-reveal').onclick = revealCard;
+        }
+        function revealCard() { renderRevealCard(players[turnIdx]); switchScreen('screen-reveal'); }
+        function renderRevealCard(p) {
+            document.getElementById('card-inner').classList.remove('flipped');
+            const wTxt = document.getElementById('rev-word'), rLbl = document.getElementById('rev-top-label'), dTxt = document.getElementById('rev-desc');
+            rLbl.innerText = "KATA KAMU"; wTxt.className = "text-4xl font-black text-white mb-4";
+            if (p.role === 'mr_white') { wTxt.innerText = "ANDA MR. WHITE"; wTxt.className = "text-3xl font-black text-gray-300 mb-4"; dTxt.innerText = "Tebak kata Civilian!"; } 
+            else { wTxt.innerText = p.word; dTxt.innerText = "Ingat kata ini."; }
+        }
+        function flipCard(el) { el.querySelector('.card-flip').classList.toggle('flipped'); }
+        function finishReveal() {
+            if(mode === 'offline') { turnIdx++; if (turnIdx < totalP) { updatePassScreen(); switchScreen('screen-pass'); } else { switchScreen('screen-game'); renderGameList(); } } 
+            else { switchScreen('screen-game'); renderGameList(); }
+        }
+        function renderGameList() {
+            const list = document.getElementById('game-list');
+            list.innerHTML = players.map((p, i) => `
+                <div onclick="handleVote(${i})" class="flex items-center justify-between bg-white/5 p-3 rounded-xl border border-white/5 cursor-pointer hover:bg-white/10 ${p.isDead ? 'opacity-40 grayscale' : ''}">
+                    <div class="flex items-center gap-3"><div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center font-bold text-xs">${(p.username||p.name).substring(0,2)}</div><span class="font-bold text-sm">${p.username||p.name}</span></div>
+                    <div class="text-[10px] uppercase font-bold px-3 py-1 rounded-full bg-black/40 ${p.isDead ? (p.role === 'undercover' ? 'text-red-500' : (p.role==='mr_white'?'text-gray-300':'text-green-500')) : 'text-gray-400'}">${p.isDead ? p.role : 'HIDUP'}</div>
+                </div>`).join('');
+        }
+        function handleVote(idx) {
+            const p = players[idx]; if(p.isDead) return;
+            if(confirm(`Vote eliminasi?`)) {
+                if(mode === 'offline') {
+                    if(p.role === 'mr_white') { window.offMwIdx = idx; document.getElementById('guess-input').value = ""; switchScreen('screen-guess'); } 
+                    else { p.isDead = true; checkOfflineWin(); renderGameList(); }
+                } else { socket.emit('votePlayer', { roomCode: currentRoom, targetId: p.id }); }
+            }
+        }
+        function checkOfflineWin() {
+            const civ = players.filter(p=>p.role==='civilian' && !p.isDead).length; const bad = players.filter(p=>(p.role!=='civilian') && !p.isDead).length;
+            if(bad >= civ) finishOffline('Impostors'); else if(bad===0) finishOffline('Civilians');
+        }
+        function finishOffline(winner) {
+            document.getElementById('res-winner').innerText = winner + " WIN!";
+            document.getElementById('res-word-civ').innerText = civWord; document.getElementById('res-word-und').innerText = undWord;
+            players.forEach(p => {
+                let pts = 0;
+                if(winner === 'Impostors' && p.role !== 'civilian') { pts = (p.role==='undercover' ? 10 : (p.isDead ? 0 : 6)); }
+                if(winner === 'Civilians' && p.role === 'civilian') pts = (totalP===4)?20:2;
+                if(winner === 'Mr. White' && p.role === 'mr_white') pts = 15;
+                p.score += pts; persistentScores[p.name] = p.score;
+            });
+            renderLeaderboard(); switchScreen('screen-result');
+        }
+        function submitGuess() {
+            const val = document.getElementById('guess-input').value;
+            if(mode === 'offline') {
+                if(val.toLowerCase() === civWord.toLowerCase()) finishOffline('Mr. White');
+                else { alert("Salah!"); players[window.offMwIdx].isDead = true; switchScreen('screen-game'); renderGameList(); checkOfflineWin(); }
+            } else { socket.emit('mrWhiteGuess', { roomCode: currentRoom, guess: val, playerId: myId }); }
+        }
+        function renderLeaderboard() {
+            const list = document.getElementById('leaderboard-list'); const sorted = [...players].sort((a,b)=>b.score-a.score);
+            list.innerHTML = sorted.map((p,i)=>`<div class="flex justify-between p-2 border-b border-white/5"><span>#${i+1} ${p.username||p.name}</span><span>${p.score}</span></div>`).join('');
+        }
+        function resetAction() { if(mode === 'online') socket.emit('resetGame', { roomCode: currentRoom }); else { if(confirm("Main lagi?")) startOfflineGame(); else goHome(); } }
+    </script>
+</body>
+</html>
